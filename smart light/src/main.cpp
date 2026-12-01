@@ -1,45 +1,121 @@
 
 #include "ShiftRegister.h"
 #include "LedController.h"
+#include "UltrasonicSensor.h"
 
+// -------------------------------
 // Hardware configuration
-constexpr uint8_t DATA_PIN  = 25;
-constexpr uint8_t CLOCK_PIN = 26;
-constexpr uint8_t LATCH_PIN = 27;
+// -------------------------------
 
-// Create hardware objects
+namespace Pins
+{
+    constexpr uint8_t DATA  = 25;
+    constexpr uint8_t CLOCK = 26;
+    constexpr uint8_t LATCH = 27;
+
+    constexpr uint8_t TRIGGER = 33;
+    constexpr uint8_t ECHO    = 32;
+}
+
+// -------------------------------
+// Application configuration
+// -------------------------------
+
+namespace Config
+{
+    constexpr float DETECTION_DISTANCE_CM = 20.0f;
+
+    constexpr unsigned long SENSOR_INTERVAL_MS = 60;
+}
+
+// -------------------------------
+// Hardware objects
+// -------------------------------
+
 ShiftRegister shiftRegister(
-    DATA_PIN,
-    CLOCK_PIN,
-    LATCH_PIN
+    Pins::DATA,
+    Pins::CLOCK,
+    Pins::LATCH
 );
 
 LedController ledController(shiftRegister);
 
+UltrasonicSensor ultrasonicSensor(
+    Pins::TRIGGER,
+    Pins::ECHO
+);
+
+// -------------------------------
+// Application state
+// -------------------------------
+
+unsigned long lastMeasurement = 0;
+
+bool objectDetected = false;
+
+// -------------------------------
+// Arduino setup
+// -------------------------------
+
 void setup()
 {
-    shiftRegister.begin();
-    //ledController.begin();
+    Serial.begin(9600);
 
-    ledController.allOn();
+    shiftRegister.begin();
+    ledController.begin();
+
+    ultrasonicSensor.begin();
+
+    ledController.allOff();
+
+    Serial.println("Ultrasonic LED Controller started");
 }
+
+// -------------------------------
+// Main application loop
+// -------------------------------
 
 void loop()
 {
-    // Animation 1: Running LED
-    //ledController.runningLight(150);
+    unsigned long currentTime = millis();
 
-    // Animation 2: Alternating LEDs
-    //ledController.alternating(300);
+    if (currentTime - lastMeasurement >=
+        Config::SENSOR_INTERVAL_MS)
+    {
+        lastMeasurement = currentTime;
 
-    // Animation 3: Binary counter
-    //ledController.binaryCounter(100);
+        float distance =
+            ultrasonicSensor.readDistanceCm();
 
-    // Turn all LEDs on
-    //ledController.allOn();
-    //delay(500);
+        // Check whether an object is detected.
+        objectDetected =
+            (distance >= 0.0f &&
+             distance <= Config::DETECTION_DISTANCE_CM);
 
-    // Turn all LEDs off
-    //ledController.allOff();
-    //delay(500);
+        // Control all LEDs.
+        if (objectDetected)
+        {
+            ledController.allOn();
+        }
+        else
+        {
+            ledController.allOff();
+        }
+
+        // Display distance in Serial Monitor.
+        Serial.print("Distance: ");
+
+        if (distance < 0.0f)
+        {
+            Serial.println("No echo detected");
+        }
+        else
+        {
+            Serial.print(distance);
+            Serial.println(" cm");
+        }
+
+        Serial.print("Object detected: ");
+        Serial.println(objectDetected ? "YES" : "NO");
+    }
 }
